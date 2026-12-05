@@ -1,0 +1,8 @@
+{
+  "_note": "Spoken name (lowercase) -> exact name as it appears in the WhatsApp chat list. Edit freely and re-run agent.py; nothing else needs to change. mom/mummy point at Kashif only because that is the contact used for testing.",
+  "mom": "Kashif",
+  "mummy": "Kashif",
+  "मम्मी": "Kashif",
+  "mother": "Kashif",
+  "kashif": "Kashif"
+}
