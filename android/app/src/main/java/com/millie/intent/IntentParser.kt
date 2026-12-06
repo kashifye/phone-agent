@@ -1,11 +1,10 @@
 package com.millie.intent
 
 import com.millie.contacts.ContactsResolver
-import com.millie.server.ServerClient
+import com.millie.server.*
 
 class IntentParser(
     private val resolver: ContactsResolver,
-    private val server: ServerClient
 ) {
 
     data class ParsedIntent(
