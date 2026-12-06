@@ -34,13 +34,13 @@
       "pkg": "com.rapido.passenger",
       "label": "Rapido",
       "kind": "ride-hailing",
-      "status": "blocked",
+      "status": "probed",
       "launcher": "com.rapido.passenger/.DefaultAlias",
       "permissions": {
         "ACCESS_FINE_LOCATION": "granted",
         "POST_NOTIFICATIONS": "granted"
       },
-      "blocked_by": "device location is off (settings secure location_mode = 0). The app is replaced on launch by Google Play services' LocationSettingsCheckerActivity, so no Rapido screen was ever drawn.",
+      "blocked_by": "login required: with device location on (location_mode=3) Rapido draws 'Your session expired, please login again' with a single Okay button. Signing in is the user's job; the agent must not type credentials.",
       "blocker_screen": {
         "activity": "com.google.android.gms/com.google.android.location.settings.LocationSettingsCheckerActivity",
         "detect_by": {
@@ -53,10 +53,461 @@
         }
       },
       "deep_links": {
-        "schemes": ["rapido", "rapidodev", "https"],
-        "authorities_notable": ["searchscreen", "fare_estimate_screen", "home_bike_taxi", "metro", "bus", "splash", "www.rapido.bike"]
+        "schemes": [
+          "rapido",
+          "rapidodev",
+          "https"
+        ],
+        "authorities_notable": [
+          "searchscreen",
+          "fare_estimate_screen",
+          "home_bike_taxi",
+          "metro",
+          "bus",
+          "splash",
+          "www.rapido.bike"
+        ]
       },
-      "ids": {}
+      "ids": [
+        {
+          "rid": "",
+          "class": "View",
+          "text": "",
+          "desc": "",
+          "clickable": true,
+          "editable": false,
+          "bounds": [
+            32,
+            126,
+            688,
+            222
+          ]
+        },
+        {
+          "rid": "",
+          "class": "TextView",
+          "text": "F933, Block F, Rajajipuram, Lucknow, Uttar Pradesh 226017, I",
+          "desc": "",
+          "clickable": false,
+          "editable": false,
+          "bounds": [
+            112,
+            146,
+            664,
+            179
+          ]
+        },
+        {
+          "rid": "",
+          "class": "View",
+          "text": "",
+          "desc": "",
+          "clickable": true,
+          "editable": false,
+          "bounds": [
+            0,
+            416,
+            720,
+            543
+          ]
+        },
+        {
+          "rid": "",
+          "class": "TextView",
+          "text": "Charbagh Railway Station",
+          "desc": "",
+          "clickable": false,
+          "editable": false,
+          "bounds": [
+            96,
+            444,
+            441,
+            478
+          ]
+        },
+        {
+          "rid": "",
+          "class": "TextView",
+          "text": "Preeti Nagar, Railway Colony, Charbagh, Lucknow, Uttar Prade",
+          "desc": "",
+          "clickable": false,
+          "editable": false,
+          "bounds": [
+            96,
+            486,
+            616,
+            515
+          ]
+        },
+        {
+          "rid": "",
+          "class": "View",
+          "text": "",
+          "desc": "",
+          "clickable": true,
+          "editable": false,
+          "bounds": [
+            0,
+            545,
+            720,
+            672
+          ]
+        },
+        {
+          "rid": "",
+          "class": "TextView",
+          "text": "Alambagh Bus Stand ISBT",
+          "desc": "",
+          "clickable": false,
+          "editable": false,
+          "bounds": [
+            96,
+            573,
+            442,
+            607
+          ]
+        },
+        {
+          "rid": "",
+          "class": "TextView",
+          "text": "Railway Colony, Alambagh, Lucknow, Uttar Pradesh, India",
+          "desc": "",
+          "clickable": false,
+          "editable": false,
+          "bounds": [
+            96,
+            615,
+            616,
+            644
+          ]
+        },
+        {
+          "rid": "",
+          "class": "View",
+          "text": "",
+          "desc": "",
+          "clickable": true,
+          "editable": false,
+          "bounds": [
+            0,
+            674,
+            720,
+            801
+          ]
+        },
+        {
+          "rid": "",
+          "class": "TextView",
+          "text": "Charbagh",
+          "desc": "",
+          "clickable": false,
+          "editable": false,
+          "bounds": [
+            96,
+            702,
+            229,
+            736
+          ]
+        },
+        {
+          "rid": "",
+          "class": "TextView",
+          "text": "Lucknow, Uttar Pradesh, India",
+          "desc": "",
+          "clickable": false,
+          "editable": false,
+          "bounds": [
+            96,
+            744,
+            429,
+            773
+          ]
+        },
+        {
+          "rid": "discovery_widget_section_title",
+          "class": "TextView",
+          "text": "Everything In Minutes",
+          "desc": "",
+          "clickable": false,
+          "editable": false,
+          "bounds": [
+            32,
+            853,
+            324,
+            887
+          ]
+        },
+        {
+          "rid": "discovery_widget_parcel",
+          "class": "View",
+          "text": "",
+          "desc": "",
+          "clickable": true,
+          "editable": false,
+          "bounds": [
+            32,
+            919,
+            352,
+            1083
+          ]
+        },
+        {
+          "rid": "discovery_widget_parcel",
+          "class": "View",
+          "text": "",
+          "desc": "Parcel",
+          "clickable": true,
+          "editable": false,
+          "bounds": [
+            32,
+            919,
+            352,
+            1083
+          ]
+        },
+        {
+          "rid": "discovery_widget_book_now",
+          "class": "View",
+          "text": "",
+          "desc": "",
+          "clickable": true,
+          "editable": false,
+          "bounds": [
+            32,
+            1099,
+            352,
+            1342
+          ]
+        },
+        {
+          "rid": "discovery_widget_book_now",
+          "class": "View",
+          "text": "",
+          "desc": "Book Now",
+          "clickable": true,
+          "editable": false,
+          "bounds": [
+            32,
+            1099,
+            352,
+            1342
+          ]
+        },
+        {
+          "rid": "discovery_widget_biketaxi",
+          "class": "View",
+          "text": "",
+          "desc": "",
+          "clickable": true,
+          "editable": false,
+          "bounds": [
+            368,
+            919,
+            688,
+            1194
+          ]
+        },
+        {
+          "rid": "discovery_widget_biketaxi",
+          "class": "View",
+          "text": "",
+          "desc": "BikeTaxi",
+          "clickable": true,
+          "editable": false,
+          "bounds": [
+            368,
+            919,
+            688,
+            1194
+          ]
+        },
+        {
+          "rid": "discovery_widget_all_services",
+          "class": "View",
+          "text": "",
+          "desc": "All Services",
+          "clickable": true,
+          "editable": false,
+          "bounds": [
+            368,
+            1210,
+            688,
+            1342
+          ]
+        },
+        {
+          "rid": "",
+          "class": "TextView",
+          "text": "Ride",
+          "desc": "",
+          "clickable": false,
+          "editable": false,
+          "bounds": [
+            58,
+            1442,
+            109,
+            1471
+          ]
+        },
+        {
+          "rid": "bottom_nav_parcel",
+          "class": "View",
+          "text": "",
+          "desc": "",
+          "clickable": true,
+          "editable": false,
+          "bounds": [
+            184,
+            1344,
+            352,
+            1504
+          ]
+        },
+        {
+          "rid": "",
+          "class": "TextView",
+          "text": "Parcel",
+          "desc": "",
+          "clickable": false,
+          "editable": false,
+          "bounds": [
+            232,
+            1442,
+            304,
+            1471
+          ]
+        },
+        {
+          "rid": "bottom_nav_travel",
+          "class": "View",
+          "text": "",
+          "desc": "",
+          "clickable": true,
+          "editable": false,
+          "bounds": [
+            368,
+            1344,
+            536,
+            1504
+          ]
+        },
+        {
+          "rid": "",
+          "class": "TextView",
+          "text": "Travel",
+          "desc": "",
+          "clickable": false,
+          "editable": false,
+          "bounds": [
+            416,
+            1442,
+            487,
+            1471
+          ]
+        },
+        {
+          "rid": "bottom_nav_profile",
+          "class": "View",
+          "text": "",
+          "desc": "",
+          "clickable": true,
+          "editable": false,
+          "bounds": [
+            552,
+            1344,
+            720,
+            1504
+          ]
+        },
+        {
+          "rid": "",
+          "class": "TextView",
+          "text": "Profile",
+          "desc": "",
+          "clickable": false,
+          "editable": false,
+          "bounds": [
+            599,
+            1442,
+            672,
+            1471
+          ]
+        }
+      ],
+      "launch_via": "am start -n",
+      "schemes": [
+        "amzn",
+        "genericidp",
+        "geo",
+        "http",
+        "juspay",
+        "juspayexternalapp",
+        "rapido",
+        "rapidodev",
+        "recaptcha"
+      ],
+      "authorities": [
+        "about",
+        "add_money_to_wallet",
+        "amazonpay.amazon.in",
+        "auth_web_view",
+        "autoline",
+        "bus",
+        "c2c_introduction",
+        "change_theme",
+        "chatCmp",
+        "coins",
+        "com.rapido.passenger",
+        "developer_option",
+        "discovery",
+        "dropshortcut",
+        "emergency_contacts",
+        "fare_estimate_screen",
+        "fare_shock",
+        "fav_shortcut",
+        "favorites",
+        "firebase.auth",
+        "home_bike_taxi",
+        "home_c2c_local",
+        "inAppWebView",
+        "insurance",
+        "lift",
+        "login",
+        "menu",
+        "meter_fare_estimate",
+        "metro",
+        "my_rides",
+        "mysteryRewards",
+        "navigate",
+        "notifications",
+        "open",
+        "ota",
+        "payment",
+        "post_order",
+        "profile",
+        "rapido_power_pass",
+        "rapido_referral",
+        "ratings_page",
+        "referral",
+        "rewards",
+        "safety",
+        "saveFavourite",
+        "scheduled_rides",
+        "sdui",
+        "searchscreen",
+        "services",
+        "settings",
+        "splash",
+        "support",
+        "user_preferences",
+        "view_link",
+        "voip_call",
+        "www.rapido.bike"
+      ],
+      "dump_s": 2.08,
+      "foreground_after_launch": "com.rapido.passenger/.DefaultAlias",
+      "probed_at": "2026-12-06",
+      "notes": "Device location was the first blocker and is now on. First screen after launch is the session-expired dialog; several nodes carry no resource-id, so identify them by text."
     },
     "uber": {
       "pkg": "com.ubercab",
@@ -69,15 +520,36 @@
         "POST_NOTIFICATIONS": "granted"
       },
       "deep_links": {
-        "schemes": ["uber", "uberauth", "uberlogin", "google.navigation", "https"],
-        "authorities_notable": ["uber.com", "m.uber.com", "r.uber.com", "rides.sng.link", "www.ubereats.com", "trip.uber.com"],
+        "schemes": [
+          "uber",
+          "uberauth",
+          "uberlogin",
+          "google.navigation",
+          "https"
+        ],
+        "authorities_notable": [
+          "uber.com",
+          "m.uber.com",
+          "r.uber.com",
+          "rides.sng.link",
+          "www.ubereats.com",
+          "trip.uber.com"
+        ],
         "official": "uber://?action=setPickup&dropoff[formatted_address]=..."
       },
       "ids": {
         "location_banner": "ub__system_banner_text",
         "location_banner_button": "ub__system_banner_trailing_button",
-        "service_tabs": ["Uber", "Parcel", "Travel"],
-        "ride_tabs": ["Bike", "Trip", "Auto"]
+        "service_tabs": [
+          "Uber",
+          "Parcel",
+          "Travel"
+        ],
+        "ride_tabs": [
+          "Bike",
+          "Trip",
+          "Auto"
+        ]
       },
       "notes": "Reached its own home screen, but location sharing is disabled: a banner says 'Location sharing disabled. Tap here to enable'. Ride tabs are present, so the screen is usable once location is on. Many nodes have no resource-id; identify them by text."
     },
@@ -92,8 +564,18 @@
         "POST_NOTIFICATIONS": "granted"
       },
       "deep_links": {
-        "schemes": ["swiggy", "swiggygeneric", "swiggydiners", "swiggyirctc", "https"],
-        "authorities_notable": ["www.swiggy.com", "instamart.in", "www.instamart.in"],
+        "schemes": [
+          "swiggy",
+          "swiggygeneric",
+          "swiggydiners",
+          "swiggyirctc",
+          "https"
+        ],
+        "authorities_notable": [
+          "www.swiggy.com",
+          "instamart.in",
+          "www.instamart.in"
+        ],
         "official": "swiggy://search?query=..."
       },
       "ids": {
@@ -110,7 +592,7 @@
       "pkg": "com.application.zomato",
       "label": "Zomato",
       "kind": "food",
-      "status": "pending",
+      "status": "not_installed",
       "notes": "Not installed at survey time. Needs one Install tap on the Play listing, then `python tools/app_probe.py zomato --probe-only`."
     }
   }

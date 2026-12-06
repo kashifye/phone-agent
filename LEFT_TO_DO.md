@@ -14,6 +14,27 @@ Two device-level facts block parts of the app work:
 > **`market://` opens a chooser**, not the Play Store, because the realme app market also
 > claims the scheme. `app_probe.py` now pins `-p com.android.vending`.
 
+## Session 6 Dec, Mac host: the ride task, and the regression that wasn't
+
+- **The staging "regression" does not exist on this host.** 5.85 s before the change,
+  5.07 s after; a whole dry MILLie run is 5.21 s (intent 0.31 s). The 12-14 s on Windows
+  was ~20 adb *process spawns* at 0.2-0.4 s, not the wait: `ensure_list` now polls on the
+  device (`wait_resumed`, one spawn) instead of one spawn per 0.3 s.
+- **`input text` mangles ASCII too.** "Charbagh Railway Station" landed in Rapido's
+  destination field as "Chagh Railwy Stationr" -> "No Results Found". The AdbKeyboard IME
+  is now the **first** transport for every string, and Rapido reads the field back and
+  refuses a mangled destination instead of searching for it.
+- **Rapido task built and measured** (`tools/rapido.py`): home -> drop -> suggestion ->
+  fare screen in 9.3-9.4 s, parsing Bike Lite / Bike / Auto / Auto Priority / Cab Economy
+  with fare, discount, ETA and selection state. Book is never tapped - it is the user's
+  money decision.
+- **`millie.py` routes two intents**: `whatsapp_message`, `ride_request` (destination +
+  ride_type). "nahi" at checkpoint 1 cancels without touching the app.
+- App-lock policy is code (`locked_because`), `phone.dump` retries a cold dump once, and
+  `app_probe.py --wait N` no longer treats N as an app name.
+- Zomato still not installed (no Install tap arrived). Device location is now **on**
+  (mode 3) and Rapido is logged in, so both of its old blockers are gone.
+
 ## Progress snapshot
 
 | Queue item | State |

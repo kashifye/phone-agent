@@ -289,7 +289,14 @@ def dump(tag="ui", warm=None, timeout=40):
     t = time.time()
     out, err, rc = sh_status("uiautomator", "dump", remote, timeout=timeout)
     if "dumped to" not in out:
-        raise RuntimeError("dump failed: " + (out or err).strip()[:200])
+        # One retry. With the warm server attached, the first cold dump can come
+        # back with empty output while UiAutomation is still being handed over
+        # (measured here once: exit 0, "", ""). A reader that treats that as
+        # "no screen" fails a run that was fine.
+        out, err, rc = sh_status("uiautomator", "dump", remote, timeout=timeout)
+    if "dumped to" not in out:
+        detail = (out or err).strip()[:200] or "empty output"
+        raise RuntimeError(f"dump failed (exit {rc}): {detail}")
     proc = pull(remote, local)
     if proc.returncode != 0 or not os.path.exists(local):
         raise RuntimeError("pull failed: " + _clean(proc.stderr or proc.stdout)[:200])

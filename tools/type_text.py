@@ -117,7 +117,17 @@ METHODS = {"input": input_text, "ime": ime, "clipboard": clipboard}
 
 
 def order_for(text):
-    return ["input", "ime", "clipboard"] if ascii_only(text) else ["ime", "clipboard"]
+    """The IME first, ASCII included.
+
+    `input text` sends one key event per character, and on this phone it drops and
+    transposes them: 'Charbagh Railway Station' arrived in Rapido's destination
+    field as 'Chagh Railwy Stationr', which searched for nothing and told the user
+    "No Results Found". The IME hands the string over as base64, character for
+    character, and measured no slower on WhatsApp. Key events stay as the fallback
+    for when no IME is available; the clipboard is last because it leaves the
+    message in the user's clipboard.
+    """
+    return ["ime", "input", "clipboard"]
 
 
 def set_text(text, node=None, clear=True, method=None):

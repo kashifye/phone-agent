@@ -116,46 +116,82 @@ def is_list(root):
         root, "search_bar_inner_layout", "conversations_row_contact_name") is not None
 
 
+def wait_resumed(pkg, timeout):
+    """Block until `pkg` is the resumed activity - polling *on the phone*.
+
+    Polling from the host cost one adb spawn per 0.3 s, and a spawn is 0.2-0.4 s
+    on Windows, so waiting for WhatsApp's cold start was itself seconds of the
+    staging time. The same loop runs on the device for a single spawn, and the
+    activity name stays the state signal: reliable, and cheap.
+    """
+    ticks = max(1, int(timeout * 5))
+    script = (
+        f'i=0; while [ $i -lt {ticks} ]; do '
+        f'a=$(dumpsys activity activities | grep -m1 topResumedActivity); '
+        f'case "$a" in *{pkg}*) echo "$a"; exit 0;; esac; '
+        f'sleep 0.2; i=$((i+1)); done; echo TIMEOUT'
+    )
+    return sh(script, timeout=timeout + 10).strip()
+
+
 def ensure_list(timeout=8.0):
     """Get WhatsApp's chat list on screen from wherever the app currently is.
 
     `am start` on a running WhatsApp restores the last conversation instead of the
-    list, so BACK is needed - but BACK is only safe when the foreground activity
-    says we are inside a chat (.Conversation) or the search screen. The activity
-    name is the signal, not the composer: the .Conversation tree here did not
-    expose `entry` at all, so a composer-based check never fired and just burned
-    the whole timeout. Pressing BACK on a splash or on the list itself would leave
-    the app, which is why nothing else triggers it.
+    list, so BACK is needed - but BACK is only safe when the resumed activity says
+    we are inside a chat (.Conversation) or the search screen. Pressing BACK on a
+    splash, or on the list itself, would leave the app, which is why nothing else
+    triggers it.
     """
     component = LAUNCH.get(PKG, f"{PKG}/.Main")
     t0 = time.time()
-    started, backs, root = False, 0, None
-    while time.time() - t0 < timeout:
-        # The activity name is the cheap, reliable state signal (0.1-0.2 s). A
-        # dump is what we want, but a dump taken while the app is still animating
-        # costs 1.7-3.8 s, so it is spent once, when the app has settled.
-        fg = phone.foreground()
-        if PKG not in fg:
-            if not started:
-                sh("am", "start", "-n", component)
-                started = True
-            time.sleep(0.4)
-            continue
-        if ("Conversation" in fg or "Search" in fg) and backs < 2:
-            # `am start` on a running WhatsApp restores the last conversation; BACK
-            # is the only way to the list. Twice at most - with the keyboard up the
-            # first BACK closes the keyboard only, and a third would leave the app.
-            sh("input", "keyevent", "4")
-            backs += 1
-            time.sleep(0.3)
-            continue
-        root = root_of("wd_list")
-        if is_list(root):
-            return root, time.time() - t0
-        time.sleep(0.3)
+    fg = phone.foreground()
+    if PKG not in fg:
+        sh("am", "start", "-n", component)
+        fg = wait_resumed(PKG, min(4.0, timeout))
+    backs = 0
+    while backs < 2 and ("Conversation" in fg or "Search" in fg):
+        # Twice at most: with the keyboard up the first BACK closes the keyboard
+        # only, and a third would leave the app.
+        sh("input", "keyevent", "4")
+        fg = wait_resumed(PKG, 2.0)
+        backs += 1
+    root = root_of("wd_list")
+    if is_list(root):
+        return root, time.time() - t0
+    # One more look: the activity can settle before the list finishes drawing.
+    time.sleep(0.35)
+    root = root_of("wd_list2")
+    if is_list(root):
+        return root, time.time() - t0
     seen = "no dump succeeded" if root is None else \
         f"{len(list(root.iter('node')))} nodes, showing {phone.foreground()}"
     raise StagingError(f"WhatsApp never drew its chat list in {timeout:.0f}s ({seen})")
+
+
+# Text that only appears behind an app lock. Matched case-insensitively against a
+# node's text and description; the class check catches the prompt itself.
+LOCK_TEXT = ("unlock to use whatsapp", "touch the fingerprint sensor", "use pin")
+
+
+def locked_because(root):
+    """Why this screen cannot be driven, or None. Never unlocks anything.
+
+    WhatsApp Business ships an app lock: on launch it draws a BiometricPrompt over
+    the app. That is the user's own security control, so the agent stops and says
+    so. There is no code path in this file that dismisses, guesses or works around
+    an app lock.
+    """
+    if root is None:
+        return None
+    for n in root.iter("node"):
+        if "BiometricPrompt" in (n.get("class") or ""):
+            return "biometric prompt"
+        blob = f"{phone.text_of(n)} {phone.desc_of(n)}".lower()
+        for marker in LOCK_TEXT:
+            if marker in blob:
+                return repr(marker)
+    return None
 
 
 def header_of(root):
@@ -247,6 +283,9 @@ def stage(contact, text):
     t0 = time.time()
     root, ready = ensure_list()
     step("open_app", f"{PKG} chat list ready in {ready:.2f}s")
+    lock = locked_because(root)
+    if lock:
+        raise StagingError(f"{PKG} is locked ({lock}); not bypassing an app lock")
 
     row, how = find_row(root, contact)
     if row is None:
@@ -261,6 +300,9 @@ def stage(contact, text):
         if not ok:
             raise StagingError(f"tapped '{contact}' but the chat did not open "
                                f"(header {header_of(root)!r})")
+        lock = locked_because(root)
+        if lock:
+            raise StagingError(f"{PKG} is locked ({lock}); not bypassing an app lock")
         step("tap", f"chat row '{contact}' via {how}")
     else:
         visible = [] if root is None else [

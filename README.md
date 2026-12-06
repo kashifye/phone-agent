@@ -86,12 +86,20 @@ Voice in/out, intent parsing, contact resolution, WhatsApp draft staging (Devana
 groups), the warm tree server and the two-checkpoint send gate all run on a Realme C53
 (RMX3762, Android 14), now driven from Windows over Wi-Fi adb.
 
-Measured on this host: `phone-check.py` passes all nine sections; cold
-`uiautomator dump` 3.6-4.0 s, warm 0.5-1.4 s; one full draft stage 14.2 s cold, 6.8 s
-best, ~8 s typical. The final change of the session (focus-driven list wait) regressed
-staging to 12-14 s with a warm dump still measured at 0.69 s, so the warm path is not
-silently falling back - the extra time is in WhatsApp's own transitions. Reverting it is
-the first open item.
+Measured on Windows: `phone-check.py` passes all nine sections; cold `uiautomator dump`
+3.6-4.0 s, warm 0.5-1.4 s; staging ~8-14 s.
+
+Re-measured on a Mac host (6 Dec, after the list-wait rewrite): cold dump 2.29 s, warm
+**112 ms**, WhatsApp stage **6.26 s**, and a full MILLie run **10.06 s** from spoken
+request to fare-on-screen. The 12-14 s was never the waiting logic - it was ~20 adb
+*process spawns* at 0.2-0.4 s each on Windows - so the wait now polls on the phone
+(`wait_resumed`).
+
+**Rapido is a real task now.** `tools/rapido.py` drives home -> destination ->
+suggestion -> fare screen and parses every ride option (kind, fare, discount, ETA,
+selected) out of the single content-desc each row carries. Measured: Bike Lite ₹50,
+Bike ₹58, Auto ₹111, Auto Priority ₹144, Cab Economy ₹216 to Charbagh. It stops at Book.
+`millie.py` routes two intents: `whatsapp_message` and `ride_request`.
 
 Not done: one `--live-send` against a real contact (needs the user's spoken yes at
 checkpoint 2), the Zomato probe (needs one Install tap on the Play listing), Rapido

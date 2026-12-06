@@ -254,7 +254,11 @@ def main():
         return 0
     wait = 300
     if "--wait" in args:
-        wait = int(args[args.index("--wait") + 1])
+        i = args.index("--wait")
+        wait = int(args[i + 1])
+        # Drop the flag *and* its value: "python app_probe.py zomato --wait 100"
+        # used to end with 100 treated as an app key ("unknown app '100'").
+        del args[i:i + 2]
     probe_only = "--probe-only" in args
     keys = list(APPS) if "--all" in args else [a for a in args if not a.startswith("-")]
     if not keys:
