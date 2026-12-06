@@ -1,6 +1,8 @@
 package com.millie.contacts
 
 import android.content.Context
+import android.content.ContentResolver
+import android.provider.ContactsContract
 import android.util.Log
 import java.util.Locale
 import java.util.regex.Pattern
@@ -8,14 +10,30 @@ import java.util.regex.Pattern
 /**
  * On-device contact resolution for MILLie.
  * 
- * Resolves spoken names (e.g. "mom", "mummy", "bhai") using an alias table.
+ * Resolves spoken names (e.g. "mom", "mummy", "bhai") using an alias table
+ * plus real phone contacts via ContactsContract.
  * Mamta/Mamata are explicitly excluded from matching "Mummy".
  */
 object ContactsResolver {
 
     /** Alias table: spoken name -> real contact name (lowercase keys). */
-    private val aliasMap = emptyMap<String, String>()
-
+    private val aliasMap = mapOf(
+        "mom" to "Mummy",
+        "mummy" to "Mummy",
+        "mama" to "Mummy",
+        "ammi" to "Mummy",
+        "maa" to "Mummy",
+        "dad" to "Dad",
+        "papa" to "Dad",
+        "father" to "Dad",
+        "bhai" to "Bhai",
+        "brother" to "Bhai",
+        "didi" to "Didi",
+        "sister" to "Didi",
+        "bhaiya" to "Bhaiya",
+        "ghar" to "Home",
+        "home" to "Home"
+    )
 
     /** Normalize: lowercase, strip non-word chars. */
     private fun normalize(name: String): String {
@@ -76,5 +94,29 @@ object ContactsResolver {
         val intersection = aWords.intersect(bWords).size
         val union = aWords.union(bWords).size
         return if (union > 0) intersection.toDouble() / union else 0.0
+    }
+
+    /** Read all contact names from the phone's ContactsContract. */
+    fun getPhoneContacts(context: Context): List<String> {
+        val names = mutableListOf<String>()
+        try {
+            val cursor = context.contentResolver.query(
+                ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(ContactsContract.Contacts.DISPLAY_NAME),
+                null, null, null
+            )
+            cursor?.use {
+                val nameIdx = it.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME)
+                while (it.moveToNext()) {
+                    val name = it.getString(nameIdx)
+                    if (name != null && name.isNotBlank()) {
+                        names.add(name)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("ContactsResolver", "Error reading contacts: ${e.message}", e)
+        }
+        return names
     }
 }

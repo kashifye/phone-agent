@@ -1,9 +1,4 @@
 package com.millie.ui
-import androidx.annotation.RequiresApi
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.material3.CardDefaults
 
 import android.content.Context
 import android.content.Intent
@@ -11,28 +6,43 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.util.Log
-import androidx.compose.foundation.*
+import androidx.annotation.RequiresApi
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.ui.text.style.TextAlign
 import com.millie.contacts.ContactsResolver
 import com.millie.server.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class AppLanguage {
     ENGLISH, HINGLISH, HINDI
 }
+
+val ACCENT_COLOR = Color(0xFFB886CB)
+val ACCENT_GLOW_COLOR = Color(0xFFD6BCFF)
+val PANEL_HEIGHT_RATIO = 0.6f
+val CORNER_RADIUS = 28.dp
 
 @Composable
 fun MillieScreen() {
@@ -46,19 +56,19 @@ fun MillieScreen() {
     var messages by remember { mutableStateOf<List<String>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var loadingStatus by remember { mutableStateOf("") }
+    var showThinking by remember { mutableStateOf(false) }
 
     val coroutineScope = rememberCoroutineScope()
 
-    // Language picker on first launch
     if (firstLaunch) {
         LanguagePicker(onSelect = { language = it; firstLaunch = false })
         return
     }
 
-    // --- Handle Send clicked ---
     val handleSendClicked = {
-        if (inputText.isNotBlank()) {
+        if (inputText.isNotBlank() && !isLoading) {
             isLoading = true
+            showThinking = true
             loadingStatus = when (language) {
                 AppLanguage.ENGLISH -> "Finding contact..."
                 AppLanguage.HINGLISH -> "Contact dhundh raha hoon..."
@@ -76,38 +86,95 @@ fun MillieScreen() {
                             showingConfirmation = true
                             confirmedContact = result.contact
                             confirmedMessage = result.message
+                            loadingStatus = when (language) {
+                                AppLanguage.ENGLISH -> "Opening WhatsApp..."
+                                AppLanguage.HINGLISH -> "WhatsApp khol raha hoon..."
+                                AppLanguage.HINDI -> "WhatsApp खोल रही हूं..."
+                            }
+                            showThinking = false
+                        }
+                        "call" -> {
+                            showingConfirmation = true
+                            confirmedContact = result.contact
+                            confirmedMessage = ""
+                            loadingStatus = when (language) {
+                                AppLanguage.ENGLISH -> "Opening phone..."
+                                AppLanguage.HINGLISH -> "Phone khol raha hoon..."
+                                AppLanguage.HINDI -> "Phone khol rahi hoon..."
+                            }
+                            showThinking = false
+                        }
+                        "timer" -> {
+                            messages = messages + "MILLie: Setting timer for ${result.message}"
+                            isLoading = false
+                            showThinking = false
+                        }
+                        "alarm" -> {
+                            messages = messages + "MILLie: Setting alarm for ${result.message}"
+                            isLoading = false
+                            showThinking = false
+                        }
+                        "maps" -> {
+                            if (result.destination?.isNotBlank() == true) {
+                                val mapIntent = Intent(Intent.ACTION_VIEW).apply {
+                                    data = Uri.parse("geo:0,0?q=${result.destination}")
+                                }
+                                context.startActivity(mapIntent)
+                            }
+                            messages = messages + "MILLie: Opening Maps to ${result.destination}"
+                            isLoading = false
+                            showThinking = false
+                        }
+                        "upi" -> {
+                            openWhatsApp(result.message, context)
+                            messages = messages + "MILLie: Opening UPI payment"
+                            isLoading = false
+                            showThinking = false
                         }
                         "ride_request" -> {
                             messages = messages + "MILLie: Ride request to ${result.destination} (${result.rideType})"
+                            isLoading = false
+                            showThinking = false
                         }
                         "answer.question" -> {
+                            showThinking = true
                             loadingStatus = when (language) {
                                 AppLanguage.ENGLISH -> "Thinking..."
                                 AppLanguage.HINGLISH -> "Soch raha hoon..."
                                 AppLanguage.HINDI -> "सोच रही हूं..."
                             }
-                            val answer = withContext(Dispatchers.IO) {
-                                answer(result.message, result.language)
+                            coroutineScope.launch {
+                                try {
+                                    val answer = withContext(Dispatchers.IO) {
+                                        answer(result.message, result.language)
+                                    }
+                                    messages = messages + "MILLie: $answer"
+                                } catch (e: Exception) {
+                                    messages = messages + "MILLie: Error getting answer"
+                                } finally {
+                                    isLoading = false
+                                    showThinking = false
+                                    loadingStatus = ""
+                                }
                             }
-                            messages = messages + "MILLie: $answer"
                         }
                         else -> {
                             messages = messages + "MILLie: I didn't understand that."
+                            isLoading = false
+                            showThinking = false
                         }
                     }
                 } catch (e: Exception) {
                     Log.e("MillieScreen", "Error in handleSendClicked", e)
                     messages = messages + "MILLie: Error: ${e.message}"
-                } finally {
-                    inputText = ""
                     isLoading = false
+                    showThinking = false
                     loadingStatus = ""
                 }
             }
         }
     }
 
-    // --- Handle Confirm clicked ---
     val handleConfirmClicked = {
         showingConfirmation = false
         if (confirmedContact.isNotBlank() && confirmedMessage.isNotBlank()) {
@@ -121,157 +188,41 @@ fun MillieScreen() {
             coroutineScope.launch {
                 try {
                     openWhatsApp(confirmedMessage, context)
-                    showingConfirmation = false
                     confirmedContact = ""
                     confirmedMessage = ""
                     isLoading = false
                     loadingStatus = ""
+                    showThinking = false
                 } catch (e: Exception) {
                     Log.e("MillieScreen", "Error opening WhatsApp", e)
-                    showingConfirmation = false
                     confirmedContact = ""
                     confirmedMessage = ""
                     isLoading = false
                     loadingStatus = ""
+                    showThinking = false
                 }
             }
         }
     }
 
-    // --- Handle Cancel clicked ---
     val handleCancelClicked = {
         showingConfirmation = false
         messages = messages + "MILLie: Cancelled"
         isLoading = false
         loadingStatus = ""
+        showThinking = false
     }
 
-    // --- Main UI ---
+    // --- Glass panel: bottom sheet, 60% height, rounded top corners ---
+    // Dark see-through tint (75% black) as fallback for blur
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .background(Color(0x44FFFFFF))
+            .fillMaxHeight(PANEL_HEIGHT_RATIO)
+            .clip(RoundedCornerShape(CORNER_RADIUS, CORNER_RADIUS))
     ) {
-        // Header with language selector
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "MILLie",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.primary
-            )
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // Language mode buttons
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End
-            ) {
-                Button(
-                    onClick = { language = AppLanguage.ENGLISH },
-                    enabled = language != AppLanguage.ENGLISH,
-                    modifier = Modifier.padding(end = 4.dp)
-                ) {
-                    Text("EN")
-                }
-                Button(
-                    onClick = { language = AppLanguage.HINGLISH },
-                    enabled = language != AppLanguage.HINGLISH,
-                    modifier = Modifier.padding(end = 4.dp)
-                ) {
-                    Text("HI")
-                }
-                Button(
-                    onClick = { language = AppLanguage.HINDI },
-                    enabled = language != AppLanguage.HINDI
-                ) {
-                    Text("हिंदी")
-                }
-            }
-        }
-
-        // Chat area
-        if (messages.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                messages.forEach { msg ->
-                    val isUserMsg = msg.startsWith("You:")
-                    val content = if (msg.startsWith("MILLie:")) {
-                        msg.substring("MILLie:".length).trim()
-                    } else if (msg.startsWith("MILLie ")) {
-                        msg.substring("MILLie ".length).trim()
-                    } else {
-                        msg
-                    }
-
-                    ChatBubble(
-                        text = content,
-                        isUser = isUserMsg
-                    )
-                }
-            }
-        } else {
-            Text(
-                text = "Type a command below",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .wrapContentHeight(Alignment.CenterVertically)
-            )
-        }
-
-        // Thinking indicator when loading
-        if (isLoading) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = loadingStatus,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        }
-
-        // Input row at bottom
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = inputText,
-                onValueChange = { newValue -> inputText = newValue },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Type command...") },
-                singleLine = true
-            )
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Button(
-                onClick = handleSendClicked,
-                enabled = inputText.isNotBlank() && !isLoading
-            ) {
-                Text("Send")
-            }
-        }
-
-        // Confirmation card
+        // --- Confirmation card ---
         if (showingConfirmation) {
             ConfirmationCard(
                 confirmedContact = confirmedContact,
@@ -280,90 +231,160 @@ fun MillieScreen() {
                 onCancel = handleCancelClicked
             )
         }
-    }
-}
 
-// Language picker
-@Composable
-fun LanguagePicker(onSelect: (AppLanguage) -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(64.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "Choose your language",
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.primary
-        )
-
-        Spacer(modifier = Modifier.height(32.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Button(
-                onClick = { onSelect(AppLanguage.ENGLISH) },
-                modifier = Modifier.weight(1f)
+        // --- Message display area ---
+        if (messages.isNotEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.Start
             ) {
-                Text("English")
+                messages.forEach { msg ->
+                    ChatBubble(text = msg, isUser = msg.startsWith("You:"))
+                }
             }
+        }
 
-            Spacer(modifier = Modifier.width(16.dp))
+        // --- Thinking animation while loading ---
+        if (isLoading && showThinking) {
+            ThinkingAnimation(loadingStatus)
+        }
 
-            Button(
-                onClick = { onSelect(AppLanguage.HINGLISH) },
-                modifier = Modifier.weight(1f)
+        // --- Input row at bottom ---
+        if (!showingConfirmation) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Hinglish")
-            }
+                // Text box with glass look
+                OutlinedTextField(
+                    value = inputText,
+                    onValueChange = { newValue -> inputText = newValue },
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                        placeholder = { Text("Type command...", color = Color(0x88FFFFFF)) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color(0xFFFFFFFF),
+                            unfocusedTextColor = Color(0xFFFFFFFF),
+                            focusedContainerColor = Color(0x44FFFFFF),
+                            unfocusedContainerColor = Color(0x44FFFFFF),
+                            focusedBorderColor = Color(0x88FFFFFF),
+                            unfocusedBorderColor = Color(0x44FFFFFF)
+                        )
+                    )
 
-            Spacer(modifier = Modifier.width(16.dp))
-
-            Button(
-                onClick = { onSelect(AppLanguage.HINDI) },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("हिंदी")
+                // Send button
+                Button(
+                    onClick = handleSendClicked,
+                    modifier = Modifier.size(48.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (inputText.isNotBlank() && !isLoading) {
+                            ACCENT_COLOR
+                        } else {
+                            Color(0x44FFFFFF)
+                        }
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ArrowForward,
+                        contentDescription = "Send",
+                        tint = Color(0xFFFFFFFF)
+                    )
+                }
             }
         }
     }
 }
 
-// Chat bubble
+// Language picker - centered modal
+@Composable
+fun LanguagePicker(onSelect: (AppLanguage) -> Unit) {
+    val context = LocalContext.current
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0x88000000))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(280.dp)
+                .align(Alignment.Center)
+                .clip(RoundedCornerShape(32.dp))
+                .background(Color(0x44FFFFFF))
+                .padding(horizontal = 32.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "Choose your language",
+                style = MaterialTheme.typography.headlineMedium,
+                color = Color(0xFFFFFFFF)
+            )
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Button(
+                    onClick = { onSelect(AppLanguage.ENGLISH) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("English")
+                }
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Button(
+                    onClick = { onSelect(AppLanguage.HINGLISH) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Hinglish")
+                }
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Button(
+                    onClick = { onSelect(AppLanguage.HINDI) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("हिंदी")
+                }
+            }
+        }
+    }
+}
+
+// Chat bubble - right for user, left for MILLie
 @Composable
 fun ChatBubble(text: String, isUser: Boolean) {
-    val bg = if (isUser) {
-        Color(0xFF1E88E5)
+    val bubbleBg = if (isUser) {
+        ACCENT_COLOR.copy(alpha = 0.9f)
     } else {
-        Color(0xFFFFFFFF)
-    }
-    val tc = if (isUser) {
-        Color(0xFFFFFFFF)
-    } else {
-        Color(0xFF212121)
+        Color(0x44FFFFFF).copy(alpha = 0.6f)
     }
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(4.dp)
-            .clip(RoundedCornerShape(16.dp)),
-        colors = CardDefaults.cardColors(containerColor = bg)
+            .padding(horizontal = 4.dp, vertical = 2.dp)
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = tc,
+            style = MaterialTheme.typography.bodySmall,
+            color = Color(0xFFFFFFFF),
             modifier = Modifier.padding(8.dp)
         )
     }
 }
 
-// Confirmation card with localized labels
+// Confirmation card with localized labels - Send / Change / Cancel
 @Composable
 fun ConfirmationCard(
     confirmedContact: String,
@@ -375,9 +396,8 @@ fun ConfirmationCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color(0xAAFFFFFF)
+            containerColor = Color(0x44FFFFFF).copy(alpha = 0.6f)
         )
     ) {
         Column(
@@ -390,8 +410,10 @@ fun ConfirmationCard(
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.onSurface
+                color = Color(0xFFFFFFFF)
             )
+
+            Spacer(modifier = Modifier.height(24.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -400,30 +422,83 @@ fun ConfirmationCard(
             ) {
                 Button(
                     modifier = Modifier.padding(4.dp),
-                    onClick = onConfirm
+                    onClick = onConfirm,
+                    colors = ButtonDefaults.buttonColors(containerColor = ACCENT_COLOR)
                 ) {
-                    Text("Send")
+                    Text("Send", color = Color(0xFFFFFFFF))
                 }
 
                 Spacer(modifier = Modifier.width(24.dp))
 
                 Button(
                     modifier = Modifier.padding(4.dp),
-                    onClick = onCancel
+                    onClick = onCancel,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0x88FFFFFF))
                 ) {
-                    Text("Cancel")
+                    Text("Cancel", color = Color(0xFFFFFFFF))
                 }
 
                 Spacer(modifier = Modifier.width(24.dp))
 
                 Button(
                     modifier = Modifier.padding(4.dp),
-                    onClick = { /* TODO: open contact picker */ }
+                    onClick = { /* TODO: open contact picker */ },
+                    colors = ButtonDefaults.buttonColors(containerColor = ACCENT_COLOR.copy(alpha = 0.7f))
                 ) {
-                    Text("Change")
+                    Text("Change", color = Color(0xFFFFFFFF))
                 }
             }
         }
+    }
+}
+
+// Thinking animation: glowing rotating ring/orb
+@Composable
+fun ThinkingAnimation(status: String) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.padding(vertical = 16.dp)
+    ) {
+        // Glowing sweep-gradient ring
+        Box(
+            modifier = Modifier.size(80.dp)
+        ) {
+            // Outer glow ring
+            Box(
+                modifier = Modifier.size(80.dp)
+                    .background(
+                        brush = Brush.sweepGradient(
+                            colors = listOf(
+                                ACCENT_GLOW_COLOR,
+                                Color(0x00D6BCFF),
+                                ACCENT_GLOW_COLOR
+                            )
+                        )
+                    )
+            )
+
+            // Inner orb
+            Box(
+                modifier = Modifier.size(64.dp)
+                    .background(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                ACCENT_COLOR,
+                                Color(0x88B886CB)
+                            )
+                        )
+                    )
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            text = status,
+            style = MaterialTheme.typography.bodyMedium,
+            color = ACCENT_COLOR
+        )
     }
 }
 

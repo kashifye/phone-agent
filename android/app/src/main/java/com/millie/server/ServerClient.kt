@@ -42,7 +42,7 @@ data class AnswerResult(
  */
 fun understand(text: String): UnderstandResult {
     return try {
-        val url = URL("http://localhost:3000/understand")
+        val url = URL("http://192.168.29.123:3000/understand")
         val conn = url.openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
         conn.doOutput = true
@@ -80,7 +80,7 @@ fun understand(text: String): UnderstandResult {
  */
 fun answer(question: String, language: String): String {
     return try {
-        val url = URL("http://localhost:3000/answer")
+        val url = URL("http://192.168.29.123:3000/answer")
         val conn = url.openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
         conn.doOutput = true
@@ -125,7 +125,7 @@ fun answer(question: String, language: String): String {
 /** Call /create endpoint for document/letter creation. */
 fun create(type: String, prompt: String, language: String): String {
     return try {
-        val url = URL("http://localhost:3000/create")
+        val url = URL("http://192.168.29.123:3000/create")
         val conn = url.openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
         conn.doOutput = true
@@ -148,7 +148,7 @@ fun create(type: String, prompt: String, language: String): String {
 /** Call /usage endpoint for quota info. */
 fun usage(deviceId: String): String {
     return try {
-        val url = URL("http://localhost:3000/usage")
+        val url = URL("http://192.168.29.123:3000/usage")
         val conn = url.openConnection() as HttpURLConnection
         conn.requestMethod = "GET"
         conn.setRequestProperty("X-Device-ID", deviceId)
@@ -162,7 +162,7 @@ fun usage(deviceId: String): String {
 /** Call /asr endpoint. */
 fun asr(): String {
     return try {
-        val url = URL("http://localhost:3000/asr")
+        val url = URL("http://192.168.29.123:3000/asr")
         val conn = url.openConnection() as HttpURLConnection
         conn.requestMethod = "GET"
         conn.inputStream.bufferedReader().readText()
