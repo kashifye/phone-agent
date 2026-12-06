@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MILLie</string>
+    <string name="action_settings">Settings</string>
+    <string name="title_activity_main">MILLie</string>
+    <string name="hindi_mode">हिंदी</string>
+    <string name="hinglish_mode">Hinglish</string>
+    <string name="english_mode">English</string>
+    <string name="mic_label">Mic</string>
+    <string name="send_btn">भेजें</string>
+    <string name="cancel_btn">रद्द करें</string>
+    <string name="confirmation_card_title">पुष्टि</string>
+    <string name="confirmation_card_text">"%1$s" ko "%2$s" ko bhejo?</string>
+    <string name="yes">हाँ</string>
+    <string name="no">ना</string>
+    <string name="send_now">भेजो</string>
+    <string name="confirmation_fast_card">Is message ko is contact ko bhejo?<br/>Cancel dabao to change.</string>
+</resources>

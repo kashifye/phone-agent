@@ -1,8 +1,7 @@
 {
-  "_note": "Spoken name (lowercase) -> exact name as it appears in the WhatsApp chat list. Edit freely and re-run agent.py; nothing else needs to change. mom/mummy point at Kashif only because that is the contact used for testing.",
-  "mom": "Kashif",
-  "mummy": "Kashif",
-  "मम्मी": "Kashif",
-  "mother": "Kashif",
-  "kashif": "Kashif"
+  "_note": "Aliases only. A spoken name listed here maps to a name in the phone's own contact list; nothing else lives in this file. Real contacts are read from the handset (tools/contacts.py on the host, ContactsContract in the APK), so there is no test fixture to leak into a shipped build. Add an alias only when the spoken form is genuinely different from the contact's name, e.g. 'ammi': 'Mummy'.",
+  "_example": {
+    "ammi": "Mummy",
+    "ghar": "Home"
+  }
 }

@@ -17,6 +17,9 @@ usage:
   millie.py --audio /tmp/rec.wav --replies "haan,haan bhej do"
   millie.py --text "..." --replies "haan,haan bhej do" --live-send
 
+Safety: tap_send exists only in the host lab tool behind --live-send.
+The Android APK executor must never tap Send/Book/Pay/Place order.
+
 (tools/agent.py still works: it is a shim that forwards here.)
 """
 import argparse, json, os, subprocess, sys, tempfile, time, urllib.request
@@ -25,6 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tts  # noqa: E402  (host speech: SAPI on Windows, say on macOS)
 import whatsapp_draft as wa  # noqa: E402
 from voice_probe import asr, key  # noqa: E402
+import contacts as contact_resolver  # noqa: E402  (phone-resolved contacts, alias-only table)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHAT_API = "https://api.sarvam.ai/v2/chat/completions"
@@ -121,26 +125,28 @@ def understand(transcript):
 
 
 def contacts():
-    try:
-        with open(os.path.join(ROOT, "tools", "contacts.json")) as f:
-            return {k.lower(): v for k, v in json.load(f).items()
-                    if not k.startswith("_")}
-    except FileNotFoundError:
-        return {}
+    """Alias table only. Real contacts come from the phone via tools.contacts."""
+    return contact_resolver.aliases()
 
 
 def resolve(name):
-    """Map a spoken name onto the exact name in the WhatsApp chat list.
+    """Map a spoken name onto the exact name in the phone's contact list.
 
-    Speech-to-text spells names however it likes ("Mami" for "mummy"), so an
-    exact alias hit is tried first, then a close one. A fuzzy hit is only a
-    suggestion to the human at checkpoint 1, never an automatic send target.
+    Uses tools.contacts for phone-resolved contacts + aliases + fuzzy matching
+    with Devanagari<->Latin transliteration. Returns (matched_name, alias_table).
     """
-    import difflib
+    try:
+        matches, how = contact_resolver.resolve(name)
+        if matches:
+            return matches[0]["name"], contacts()
+    except Exception as e:
+        print(f"  contacts resolve error: {e}", file=sys.stderr)
+    # Fall back to alias-only resolution if phone is unreachable
     table = contacts()
     spoken = name.strip().lower()
     if spoken in table:
         return table[spoken], table
+    import difflib
     close = difflib.get_close_matches(spoken, list(table), n=1, cutoff=0.72)
     return (table[close[0]] if close else None), table
 
