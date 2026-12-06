@@ -5,7 +5,7 @@
   build `459`, 720x1600 @ 320 dpi, realme UI T/U edition.
 - USB vendor realme `0x22D9`, product `10089`. Cable/mode fix required; `adb devices`
   empty until USB mode set to "File transfer".
-- Wi-Fi adb works: `adb tcpip 5555` then `adb connect 192.168.29.100:5555` ->
+- Wi-Fi adb works: `adb tcpip 5555` then `adb connect 192.168.1.42:5555` ->
   `WIFI_ADB_OK`. `adb tcpip` does not survive reboot.
 
 ## Policy / feasibility (stated before building)
@@ -29,11 +29,34 @@
   installed). Discovery commands: `dumpsys package`, `resolve-activity`, then test.
 
 ## UiAutomation cost (measured)
-- `uiautomator dump`: 2.18-2.79 s (cold JVM). `--compressed` 2.31 s, `exec-out`
-  2.30 s - the cost is uiautomator's own startup, not transport.
-- `input tap`: ~0.10 s round trip.
-- Warm engine target: 3-110 ms reads, 2-7 ms taps (cited, not yet measured here).
+- `uiautomator dump`: 2.18-2.79 s on macOS (cold JVM), **3.63-3.96 s on the Windows
+  host** (the adb process spawn adds to it). `--compressed` 2.31 s, `exec-out` 2.30 s -
+  the cost is uiautomator's own startup, not transport.
+- Warm server (`uiautomator2` APK, one connection kept alive): **484 ms** for an 82,921
+  byte hierarchy, 0.88-1.39 s while an app is still settling. That is ~4x the cold path,
+  not the 3-110 ms the Shizuku literature cites - the XML still has to be serialised and
+  shipped, and uiautomator2 waits for the UI to go idle.
+- `uiautomator2.jsonrpc.dumpWindowHierarchy(False, None)` answers in **88 ms**, but that
+  call is `UiDevice.dumpWindowHierarchy()`: it returns only the top window's shallow tree
+  (systemui + keyboard, 1,368 bytes), not the app. Not usable as a screen reader.
+- `ACTION_SET_TEXT` through uiautomator2 (`d(focused=True).set_text(hindi)`) returns
+  without error and **changes nothing** on WhatsApp's composer/search field: the field
+  read back empty. Do not use it as the Hindi path.
+- `input tap`: ~0.10 s round trip on macOS, ~0.27 s on the Windows host.
 - A stale dump is worse than an empty one: check mtime/size/exit status every time.
+
+### Staging, measured on the Windows host (WhatsApp, warm vs cold dumps)
+| run | dumps | total |
+|---|---|---|
+| warm, ASCII | 3.09 + 0.88 + 1.39 s | **12.59 s** |
+| warm, Hindi (IME) | 3.09 + 0.88 + 1.39 s | **12.21 s** |
+| cold (`WARM_TREE=0`) | 3.6-4.0 s each | **14.19 s** |
+
+The warm server removes ~6 s of dump cost but staging only drops ~2 s, because the rest
+is: WhatsApp's own cold start after `am force-stop` (~3-4 s until the chat list is drawn,
+which is itself a dump poll), ~0.2-0.4 s per `adb` invocation on Windows, and the IME
+switch for Devanagari (~1.5 s). Reaching ~3 s needs the cold start and the call count
+fixed too, not just the dumps.
 
 ## WhatsApp (proven end-to-end, adb only)
 - Tool: `tools/whatsapp_draft.py "Kashif" "..."`. Two cold runs: 13.83 / 13.93 s.
@@ -47,8 +70,7 @@
 - Group search: tap `search_bar_inner_layout`, type into `search_input`, results in
   `conversations_row_contact_name` (has `\u200b` prefix), tap target is clickable
   ancestor `contact_row_container`. Dial deep link shows a chooser (Phone/Truecaller) -
-  needs `setPackage`.
-- Chat ids: `conversations_row_contact_name`, `conversation_contact_name`, `entry`.
+  needs `setPackage`.- Chat ids: `conversations_row_contact_name`, `conversation_contact_name`, `entry`.
 
 ## Voice (proven)
 - Sarvam STT: `POST https://api.sarvam.ai/speech-to-text`, multipart `file` +
@@ -80,18 +102,68 @@
 - `contacts.json` maps spoken aliases (mom/mummy/मम्मी/mother) -> "Kashif" (test data).
 
 ## Tools built
-- `tools/phone.py`: `ADB`, `serial()` (PHONE_SERIAL -> Wi-Fi serial -> only device),
-  `prefix()`, `sh()`, `run()`.
-- `tools/whatsapp_draft.py`: `stage(contact, text)` -> (card, send_node).
+- `tools/phone.py`: `ADB`, `serial()`, `prefix()`, `sh()`, `run()`, `diagnose()`, and the
+  shared UI-tree helpers `dump()` / `tree()` / `nodes()` / `rid()` / `bounds()` /
+  `center()` / `clickable_ancestor()`.
+- `tools/whatsapp_draft.py`: `stage(contact, text)` -> (card, send_node). Groups and
+  search results go through `contact_row_container` with the `\u200b` stripped; chats not
+  in the recent list are reached via the search bar (`search_bar_inner_layout` ->
+  `search_input`). `WA_PKG=com.whatsapp.w4b` switches package.
 - `tools/agent.py`: `YES`/`NO`/`QUESTION` sets, `is_yes()`, `understand()`, `resolve()`,
   `speak()`, `hear()`, `tap_send()`, `verify_sent()`.
+- `tools/tts.py`: `speak()`, `record()`, `plan()` — host speech/audio per OS.
+- `tools/type_text.py`: `set_text()`, `capabilities()`, transports `adbkeyboard` /
+  `clipper` / `input`.
+- `tools/warm_tree.py`: `available()`, `hierarchy()`, `start()`, `bench()`.
+- `tools/app_probe.py`: deep-link listing -> wait for the human Install tap -> grant ->
+  launch -> dump -> `resolve-activity` -> merge into `tools/app_registry.json`.
 - `tools/voice_probe.py`: Sarvam STT multipart; `synth()`, `asr()`, `to_wav16k()`.
 - `tools/grounding_probe.py`, `tools/loop_probe.py`: use `phone`.
-- `tools/phone-check.sh`: exports `ANDROID_SERIAL`.
+- `tools/phone-check.py`: the §29 checklist, Windows-native.
 
-## Hindi typing limitation
-- `adb shell input text` does not support Devanagari. Needs clipboard paste or
-  accessibility `ACTION_SET_TEXT`. Open item.
+## Hindi typing
+- `adb shell input text` does not support Devanagari: it converts to key events, and a
+  Devanagari codepoint has no key, so characters are dropped or the call dies with a
+  NullPointerException (exit 255).
+- There is no `adb shell cmd clipboard` on Android 14; the clipboard has no shell
+  interface. Binder `service call clipboard` is deprecated and dead since Android 8.
+- Working paths, both uid 2000, no AccessibilityService, no root:
+  - **ADBKeyboard** (`com.android.adbkeyboard`): `ime set` + `am broadcast -a
+    ADB_INPUT_B64 --es msg <base64>` (base64 because adb's own UTF-8 path mangles the
+    plain extra). Preferred: no paste gesture, no clipboard residue.
+  - **Clipper** (`ca.zgrs.clipper`): `am broadcast -a clipper.set -e text ...` then
+    `input keyevent 279`. Leaves the message in the user's clipboard and triggers the
+    Android 13+ "pasted" toast.
+- `tools/type_text.py` picks per string and refuses untypeable text instead of sending it
+  and losing it. Verified on this device only after the adb authorization is accepted.
+
+## Windows host (new PC, 6 Dec 2026)
+- Printing Devanagari raised UnicodeEncodeError on the cp1252 console and killed the run -
+  including the checkpoint-1 read-back, the one prompt that must be readable. Both
+  `phone.py` and `tts.py` now reconfigure stdout/stderr to UTF-8 at import.
+- `market://details?id=...` is an implicit intent like any other: it landed on
+  `android.internal.app.ResolverActivity` because the realme app market claims the scheme.
+  `-p com.android.vending` pins it to the Play Store (with the https listing as fallback).
+- `pm grant` works for ACCESS_FINE_LOCATION and POST_NOTIFICATIONS on all three installed
+  apps. It does not turn the system location *toggle* on: `settings get secure
+  location_mode` is **0** on this phone, which is why Rapido never draws a screen and
+  Swiggy/Uber show "location off" banners.
+- adb was not on PATH and `tools/phone.py` hardcoded the macOS SDK path -> every tool
+  failed. Now: `$ADB` -> PATH -> per-OS SDK locations, CRLF normalised.
+- `phone-check.sh` needed bash/awk/`/usr/bin/time`; replaced by `tools/phone-check.py`.
+- macOS `say` in `speak()` made Windows silent at both checkpoints while the print()
+  still ran. Now `tools/tts.py`: pyttsx3 -> SAPI (PowerShell, text passed via a UTF-8
+  file) -> `say` / espeak -> print only.
+- A new PC is a new adb key: `adb connect 192.168.1.42:5555` reached the phone and came
+  back `unauthorized` until the on-phone Allow tap. Expect this on every fresh machine.
+
+## Warm tree server
+- Chosen: the `uiautomator2` server APK (androidx.test.uiautomator) started once and kept
+  warm at uid 2000, reached over a port. No JDK needed (prebuilt APK ships in the pip
+  package), no Shizuku, no root — the same UiAutomation layer the plan already allows.
+- `phone.dump()` uses it when present and falls back to `uiautomator dump`, so every tool
+  speeds up without changing. `tools/warm_tree.py --bench` measures cold vs warm.
+- Not yet measured on this host: staging was 13.9 s on macOS with four cold dumps.
 
 ## Measured run (one full spoken run)
 - STT 2.1 s, intent 0.43 s, staging 13.9 s. Both checkpoints answered. Stopped at
