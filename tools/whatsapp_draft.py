@@ -1,19 +1,50 @@
 #!/usr/bin/env python3
-"""WhatsApp stage_draft: open a contact, type a message, stop at Send.
+"""WhatsApp stage_draft: open a contact or group, type a message, stop at Send.
 
 The agent never sends. This tool's last act is to report the Send button as a
-handoff card and exit; the human taps it. Mirrors the executor verb grammar in
-the plan: open_app -> tap(contact) -> set_field(entry) -> handoff(send).
+handoff card and exit; the human taps it, or confirms at checkpoint 2 so the
+agent taps it. Mirrors the executor verb grammar: open_app -> tap(contact) ->
+set_field(entry) -> handoff(send).
 
-usage: whatsapp_draft.py "Kashif" "I'll be late, will reach in 20 mins"
+Three device facts this file is built around, all measured on the Realme C53:
+
+* Group rows (and search results) prefix the name with a zero-width space,
+  "\\u200bFamily ✨". An exact comparison on raw tree text never matches, so the
+  group "did not exist". Every comparison here runs on cleaned text.
+* The thing you can tap is not the thing with the name: the label in
+  conversations_row_contact_name is not clickable, the row container above it is.
+* `am force-stop` was costing a cold app start on every draft (~3-4 s). Staging
+  now reuses a running WhatsApp and uses BACK - only when it is provably inside a
+  chat or the search screen - to get back to the list.
+
+usage:
+    whatsapp_draft.py "Kashif" "I'll be late, will reach in 20 mins"
+    WA_PKG=com.whatsapp.w4b whatsapp_draft.py "Family" "..."
 """
-import json, os, shlex, subprocess, sys, time
-import xml.etree.ElementTree as ET
+import json
+import os
+import sys
+import time
 
 import phone
+import type_text
 
-ADB = phone.ADB
+PKG = os.environ.get("WA_PKG", "com.whatsapp")
+
+# The launcher component has to be written out in full when it does not match the
+# package name: WhatsApp Business declares com.whatsapp.Main inside
+# com.whatsapp.w4b, so the `com.whatsapp.w4b/.Main` shorthand resolves nothing.
+LAUNCH = {
+    "com.whatsapp": "com.whatsapp/.Main",
+    "com.whatsapp.w4b": "com.whatsapp.w4b/com.whatsapp.Main",
+}
+
 STEP_LOG = []
+clean = type_text.clean
+
+
+class StagingError(RuntimeError):
+    """The screen never became what staging needs. Says what it saw instead."""
 
 
 def sh(*args, timeout=25):
@@ -21,58 +52,27 @@ def sh(*args, timeout=25):
 
 
 def dump(tag="wa"):
-    remote = f"/sdcard/{tag}.xml"
-    local = f"/tmp/{tag}.xml"
-    # stale-dump hazard: a failed dump leaves the previous file behind
-    sh("rm", "-f", remote)
-    t = time.time()
-    out = sh("uiautomator", "dump", remote)
-    if "dumped to" not in out:
-        raise RuntimeError("dump failed: " + out.strip()[:200])
-    phone.run(["pull", remote, local], capture_output=True, check=True)
-    return local, round(time.time() - t, 2)
-
-
-def bounds(n):
-    a, c = n.get("bounds", "").split("][")
-    x1, y1 = [int(v) for v in a.strip("[").split(",")]
-    x2, y2 = [int(v) for v in c.strip("]").split(",")]
-    return x1, y1, x2, y2
-
-
-def center(n):
-    x1, y1, x2, y2 = bounds(n)
-    return (x1 + x2) // 2, (y1 + y2) // 2
+    return phone.dump(tag)
 
 
 def nodes(path):
-    return list(ET.parse(path).getroot().iter("node"))
+    return phone.nodes(path)
 
 
 def rid(n):
-    return (n.get("resource-id") or "").split(":id/")[-1]
+    return phone.rid(n)
 
 
-def find_rows(ns):
-    return [n for n in ns if rid(n) == "conversations_row_contact_name"]
+def bounds(n):
+    return phone.bounds(n)
 
 
-def wait_for_chat(contact, tries=4):
-    """Poll the tree until the Chat screen shows this contact.
+def center(n):
+    return phone.center(n)
 
-    A fixed sleep is wrong in both directions: WhatsApp's transition took longer
-    than 1.8 s here, and the earlier dumpsys check reported failure on a chat that
-    had in fact opened. The tree is the only trustworthy signal.
-    """
-    dt = 0
-    for _ in range(tries):
-        path, dt = dump("wd_wait")
-        ns = nodes(path)
-        name = next((n for n in ns if rid(n) == "conversation_contact_name"), None)
-        if name is not None and (name.get("text") or "").strip().lower() == contact.lower():
-            return ns, dt, True
-        time.sleep(0.6)
-    return ns, dt, False
+
+def tree(path):
+    return phone.tree(path)
 
 
 def step(name, detail=""):
@@ -80,15 +80,163 @@ def step(name, detail=""):
     print(f"  {name}: {detail}")
 
 
-def type_into(n, text):
-    x, y = center(n)
-    sh("input", "tap", str(x), str(y))
-    time.sleep(0.4)
-    sh("input", "keycombination", "113", "29")  # ctrl+a
-    sh("input", "keyevent", "67")               # delete any draft already there
-    time.sleep(0.2)
-    # shlex keeps apostrophes, spaces and punctuation intact through `adb shell`
-    sh("input", "text", shlex.quote(text))
+def root_of(tag):
+    """One dump as an element tree, or None if the dump itself failed."""
+    try:
+        path, _ = dump(tag)
+        return tree(path)
+    except RuntimeError:
+        return None
+
+
+def find_row(root, contact):
+    """The node to tap for `contact` on this screen, plus how it was found."""
+    want = clean(contact).lower()
+    if root is None or not want:
+        return None, None
+    containers = [n for n in root.iter("node") if rid(n) == "contact_row_container"]
+    # exact first, so "Kashif" never picks "Kashif 2"
+    for c in containers:
+        if any(clean(e.get("text")).lower() == want for e in c.iter("node")):
+            return c, "contact_row_container"
+    pm = phone.parent_map(root)
+    for n in root.iter("node"):
+        if rid(n) == "conversations_row_contact_name" and clean(n.get("text")).lower() == want:
+            return phone.clickable_ancestor(root, n, pm), "row label + clickable ancestor"
+    # a group name is often truncated, so a contained match is still worth trying;
+    # checkpoint 1 is what stops the wrong person, not this match.
+    for c in containers:
+        if any(want in clean(e.get("text")).lower() for e in c.iter("node")):
+            return c, "contact_row_container (partial name match)"
+    return None, None
+
+
+def is_list(root):
+    return root is not None and phone.first(
+        root, "search_bar_inner_layout", "conversations_row_contact_name") is not None
+
+
+def ensure_list(timeout=8.0):
+    """Get WhatsApp's chat list on screen from wherever the app currently is.
+
+    `am start` on a running WhatsApp restores the last conversation instead of the
+    list, so BACK is needed - but BACK is only safe when the foreground activity
+    says we are inside a chat (.Conversation) or the search screen. The activity
+    name is the signal, not the composer: the .Conversation tree here did not
+    expose `entry` at all, so a composer-based check never fired and just burned
+    the whole timeout. Pressing BACK on a splash or on the list itself would leave
+    the app, which is why nothing else triggers it.
+    """
+    component = LAUNCH.get(PKG, f"{PKG}/.Main")
+    t0 = time.time()
+    started, backs, root = False, 0, None
+    while time.time() - t0 < timeout:
+        # The activity name is the cheap, reliable state signal (0.1-0.2 s). A
+        # dump is what we want, but a dump taken while the app is still animating
+        # costs 1.7-3.8 s, so it is spent once, when the app has settled.
+        fg = phone.foreground()
+        if PKG not in fg:
+            if not started:
+                sh("am", "start", "-n", component)
+                started = True
+            time.sleep(0.4)
+            continue
+        if ("Conversation" in fg or "Search" in fg) and backs < 2:
+            # `am start` on a running WhatsApp restores the last conversation; BACK
+            # is the only way to the list. Twice at most - with the keyboard up the
+            # first BACK closes the keyboard only, and a third would leave the app.
+            sh("input", "keyevent", "4")
+            backs += 1
+            time.sleep(0.3)
+            continue
+        root = root_of("wd_list")
+        if is_list(root):
+            return root, time.time() - t0
+        time.sleep(0.3)
+    seen = "no dump succeeded" if root is None else \
+        f"{len(list(root.iter('node')))} nodes, showing {phone.foreground()}"
+    raise StagingError(f"WhatsApp never drew its chat list in {timeout:.0f}s ({seen})")
+
+
+def header_of(root):
+    n = phone.first(root, "conversation_contact_name") if root is not None else None
+    return clean(n.get("text")) if n is not None else None
+
+
+def wait_for_chat(contact, tries=4):
+    """Poll until the chat screen shows this contact.
+
+    A fixed sleep is wrong in both directions: the transition took longer than
+    1.8 s here, and a dumpsys check once reported failure on a chat that had in
+    fact opened. The tree is the only trustworthy signal.
+    """
+    want = clean(contact).lower()
+    root, dt = None, 0
+    for _ in range(tries):
+        try:
+            path, dt = dump("wd_wait")
+        except RuntimeError:
+            time.sleep(0.4)
+            continue
+        root = tree(path)
+        header = (header_of(root) or "").lower()
+        if header and (header == want or want in header or header in want) and \
+                phone.first(root, "entry") is not None:
+            return root, dt, True
+        time.sleep(0.25)
+    return root, dt, False
+
+
+def open_search(contact):
+    """Reach a chat that is not in the recent list - which is how a group that has
+    not been opened lately is reached at all."""
+    root = root_of("wd_s1")
+    if root is None:
+        raise StagingError("could not read the chat list to start a search")
+    field = phone.first(root, "search_input")
+    if field is None:
+        bar = phone.first(root, "search_bar_inner_layout")
+        if bar is None:
+            raise StagingError("no chat-list search on this screen, and the contact "
+                               "is not in the recent list")
+        phone.tap(bar)
+        root = root_of("wd_s2")
+        field = phone.first(root, "search_input") if root is not None else None
+    if field is None:
+        raise StagingError("search opened but no search_input field appeared")
+    used = type_text.set_text(contact, node=field)
+    step("search_set_field", f"{contact!r} via {used}")
+
+    for attempt in range(3):
+        root = root_of("wd_s3")
+        row, how = find_row(root, contact)
+        if row is not None:
+            phone.tap(row)
+            step("search_tap", f"'{contact}' via {how}")
+            chat, dt, ok = wait_for_chat(contact)
+            if not ok:
+                raise StagingError(f"tapped the search result but did not land in "
+                                   f"'{contact}' (header {header_of(chat)!r})")
+            return chat
+        time.sleep(0.8)
+    raise LookupError(f"'{contact}' is not in the recent list or the search results")
+
+
+def wait_for_text(text, tries=3):
+    """Poll the composer until it holds `text` - no blind sleep after typing."""
+    want = text.strip()
+    root, landed = None, ""
+    for _ in range(tries):
+        root = root_of("wd_verify")
+        if root is None:
+            time.sleep(0.3)
+            continue
+        entry = phone.first(root, "entry")
+        landed = clean(entry.get("text")) if entry is not None else ""
+        if landed == want:
+            return root, landed
+        time.sleep(0.3)
+    return root, landed
 
 
 def stage(contact, text):
@@ -97,59 +245,54 @@ def stage(contact, text):
     Never taps Send: that is the caller's decision, after the human has said yes.
     """
     t0 = time.time()
+    root, ready = ensure_list()
+    step("open_app", f"{PKG} chat list ready in {ready:.2f}s")
 
-    sh("am", "force-stop", "com.whatsapp")
-    sh("am", "start", "-W", "-n", "com.whatsapp/.Main")
-    time.sleep(2.5)
-    step("open_app", f"com.whatsapp/.Main at {time.time() - t0:.2f}s")
-
-    # chat list may still be painting right after launch
-    row = None
-    for attempt in range(4):
-        path, dt = dump("wd1")
-        ns = nodes(path)
-        row = next((n for n in find_rows(ns)
-                    if (n.get("text") or "").strip().lower() == contact.lower()), None)
-        if row is not None:
-            break
-        if attempt == 0:
-            time.sleep(1.5)
-            continue
-        sh("input", "swipe", "360", "1100", "360", "500", "250")  # scroll to find
-        time.sleep(1.0)
+    row, how = find_row(root, contact)
     if row is None:
-        names = [n.get("text") for n in find_rows(ns)]
-        raise LookupError(f"contact '{contact}' not in the chat list even after "
-                          f"scrolling; visible rows: {names}")
-    x, y = center(row)
-    sh("input", "tap", str(x), str(y))
-    ns, dt, ok = wait_for_chat(contact)
-    if not ok:
-        name = next((n for n in ns if rid(n) == "conversation_contact_name"), None)
-        raise RuntimeError(f"did not land in '{contact}' chat; header is "
-                           f"{name.get('text') if name is not None else None!r}")
-    step("tap", f"chat row '{contact}' (dump {dt}s)")
+        sh("input", "swipe", "360", "1100", "360", "500", "250")
+        time.sleep(0.6)
+        root = root_of("wd1")
+        row, how = find_row(root, contact)
 
-    entry = next((n for n in ns if rid(n) == "entry"), None)
+    if row is not None:
+        phone.tap(row)
+        root, dt, ok = wait_for_chat(contact)
+        if not ok:
+            raise StagingError(f"tapped '{contact}' but the chat did not open "
+                               f"(header {header_of(root)!r})")
+        step("tap", f"chat row '{contact}' via {how}")
+    else:
+        visible = [] if root is None else [
+            clean(n.get("text")) for n in root.iter("node")
+            if rid(n) == "conversations_row_contact_name"]
+        step("not_in_recent", f"visible rows: {visible[:8]} -> searching")
+        root = open_search(contact)
+
+    entry = phone.first(root, "entry") if root is not None else None
     if entry is None:
-        raise RuntimeError("no message field (entry) on this chat screen")
-    type_into(entry, text)
-    time.sleep(0.7)
-    step("set_field", f"entry <- {text!r}")
+        raise StagingError("the chat opened without a message field (entry)")
+    try:
+        used = type_text.set_text(text, node=entry)
+    except type_text.Untypeable as e:
+        raise StagingError(f"could not type into the composer: {e}")
 
-    path, dt = dump("wd3")
-    ns = nodes(path)
-    entry = next((n for n in ns if rid(n) == "entry"), None)
-    landed = (entry.get("text") or "").strip() if entry is not None else ""
-    send = next((n for n in ns if rid(n) == "send" or
-                 (n.get("content-desc") or "").strip().lower() in ("send", "send message")), None)
+    root, landed = wait_for_text(text)
+    send = None if root is None else next(
+        (n for n in root.iter("node") if rid(n) == "send" or
+         (phone.desc_of(n) or "").lower() in ("send", "send message")), None)
+    step("set_field", f"entry <- {text!r} via {used}")
+
     card = {
         "contact": contact,
+        "package": PKG,
+        "typed_via": used,
         "draft_in_field": landed,
         "draft_ok": landed == text.strip(),
         "send_node": None if send is None else {
             "rid": rid(send), "desc": send.get("content-desc"),
-            "class": send.get("class", "").split(".")[-1], "bounds": list(bounds(send))},
+            "class": (send.get("class") or "").split(".")[-1],
+            "bounds": list(bounds(send) or ())},
         "elapsed_s": round(time.time() - t0, 2),
         "steps": STEP_LOG,
     }
@@ -159,13 +302,22 @@ def stage(contact, text):
 def main():
     contact = sys.argv[1] if len(sys.argv) > 1 else "Kashif"
     text = sys.argv[2] if len(sys.argv) > 2 else "I'll be late, will reach in 20 mins"
-    card, send = stage(contact, text)
+    try:
+        card, send = stage(contact, text)
+    except (StagingError, LookupError) as e:
+        print(f"\n!! staging failed: {e}")
+        print(json.dumps({"steps": STEP_LOG}, indent=2, ensure_ascii=False))
+        sys.exit(2)
     print(json.dumps(card, indent=2, ensure_ascii=False))
     if send is None:
-        print("\n!! no send button: text may not have landed — check draft_in_field")
+        print("\n!! no send button: the text may not have landed - check draft_in_field")
         sys.exit(3)
-    print(f"\nHANDOFF: '{contact}' chat is staged, Send is at {list(bounds(send))}. "
-          f"Not tapped — waiting for the user's confirmation.")
+    if not card["draft_ok"]:
+        print(f"\n!! draft mismatch: field holds {card['draft_in_field']!r}")
+        sys.exit(4)
+    print(f"\nHANDOFF: '{contact}' chat is staged (typed via {card['typed_via']}), "
+          f"Send is at {card['send_node']['bounds']}. Not tapped - waiting for the "
+          f"user's confirmation.")
 
 
 if __name__ == "__main__":

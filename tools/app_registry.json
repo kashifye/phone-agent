@@ -1,0 +1,117 @@
+{
+  "_note": "Per-app ids discovered on the device with tools/app_probe.py plus the three survey commands. A recipe may only reference ids that appear here; anything else is a guess that fails on the phone. Curated by hand from the raw probe output: status-bar/navigation chrome and one-off dialog text were dropped.",
+  "_device": "Realme C53 (RMX3762), Android 14 (SDK 34), 720x1600, probed 2026-12-06",
+  "_survey": [
+    "adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER <pkg>",
+    "adb shell dumpsys package <pkg> | grep -E 'Scheme: |Authority: '",
+    "python tools/app_probe.py <key> --probe-only"
+  ],
+  "apps": {
+    "whatsapp": {
+      "pkg": "com.whatsapp",
+      "label": "WhatsApp",
+      "status": "verified",
+      "launcher": "com.whatsapp/.Main",
+      "ids": {
+        "chat_list_row_label": "conversations_row_contact_name",
+        "chat_list_row_container": "contact_row_container",
+        "chat_header": "conversation_contact_name",
+        "composer": "entry",
+        "send": "send",
+        "search_bar": "search_bar_inner_layout",
+        "search_input": "search_input"
+      },
+      "notes": "Group/search rows prefix the name with a zero-width space, so compare cleaned text. The tap target is the clickable ancestor (contact_row_container), not the label. Send is an ImageButton with desc 'Send'. Hindi drafts verified end-to-end through the AdbKeyboard IME."
+    },
+    "whatsapp_business": {
+      "pkg": "com.whatsapp.w4b",
+      "label": "WhatsApp Business",
+      "status": "blocked",
+      "launcher": "com.whatsapp.w4b/com.whatsapp.Main",
+      "notes": "Launcher is com.whatsapp.Main inside com.whatsapp.w4b, so the `.Main` shorthand resolves nothing. App lock is a BiometricPrompt: hard stop, never bypassed."
+    },
+    "rapido": {
+      "pkg": "com.rapido.passenger",
+      "label": "Rapido",
+      "kind": "ride-hailing",
+      "status": "blocked",
+      "launcher": "com.rapido.passenger/.DefaultAlias",
+      "permissions": {
+        "ACCESS_FINE_LOCATION": "granted",
+        "POST_NOTIFICATIONS": "granted"
+      },
+      "blocked_by": "device location is off (settings secure location_mode = 0). The app is replaced on launch by Google Play services' LocationSettingsCheckerActivity, so no Rapido screen was ever drawn.",
+      "blocker_screen": {
+        "activity": "com.google.android.gms/com.google.android.location.settings.LocationSettingsCheckerActivity",
+        "detect_by": {
+          "rid": "details_start",
+          "text": "The following settings should be on:"
+        },
+        "buttons": {
+          "turn_on": "button1 (text 'Turn on')",
+          "dismiss": "button2 (text 'No, thanks')"
+        }
+      },
+      "deep_links": {
+        "schemes": ["rapido", "rapidodev", "https"],
+        "authorities_notable": ["searchscreen", "fare_estimate_screen", "home_bike_taxi", "metro", "bus", "splash", "www.rapido.bike"]
+      },
+      "ids": {}
+    },
+    "uber": {
+      "pkg": "com.ubercab",
+      "label": "Uber",
+      "kind": "ride-hailing",
+      "status": "probed",
+      "launcher": "com.ubercab/.presidio.app.core.root.RootActivity",
+      "permissions": {
+        "ACCESS_FINE_LOCATION": "granted",
+        "POST_NOTIFICATIONS": "granted"
+      },
+      "deep_links": {
+        "schemes": ["uber", "uberauth", "uberlogin", "google.navigation", "https"],
+        "authorities_notable": ["uber.com", "m.uber.com", "r.uber.com", "rides.sng.link", "www.ubereats.com", "trip.uber.com"],
+        "official": "uber://?action=setPickup&dropoff[formatted_address]=..."
+      },
+      "ids": {
+        "location_banner": "ub__system_banner_text",
+        "location_banner_button": "ub__system_banner_trailing_button",
+        "service_tabs": ["Uber", "Parcel", "Travel"],
+        "ride_tabs": ["Bike", "Trip", "Auto"]
+      },
+      "notes": "Reached its own home screen, but location sharing is disabled: a banner says 'Location sharing disabled. Tap here to enable'. Ride tabs are present, so the screen is usable once location is on. Many nodes have no resource-id; identify them by text."
+    },
+    "swiggy": {
+      "pkg": "in.swiggy.android",
+      "label": "Swiggy",
+      "kind": "food",
+      "status": "probed",
+      "launcher": "in.swiggy.android/.HomeIcon",
+      "permissions": {
+        "ACCESS_FINE_LOCATION": "granted",
+        "POST_NOTIFICATIONS": "granted"
+      },
+      "deep_links": {
+        "schemes": ["swiggy", "swiggygeneric", "swiggydiners", "swiggyirctc", "https"],
+        "authorities_notable": ["www.swiggy.com", "instamart.in", "www.instamart.in"],
+        "official": "swiggy://search?query=..."
+      },
+      "ids": {
+        "location_off_text": "location_off_textview",
+        "location_grant_button": "turn_on_view",
+        "address_tile_label": "address_annotation_textview",
+        "address_tile_detail": "address_description_textview",
+        "address_heading": "select_location",
+        "enter_manually": "enter_location_header_textview"
+      },
+      "notes": "Home screen with saved addresses (Home, and a second saved as 'Kashif'). Shows 'Location Permission is Off' with an in-app GRANT button even though ACCESS_FINE_LOCATION is granted, because the system location toggle is off."
+    },
+    "zomato": {
+      "pkg": "com.application.zomato",
+      "label": "Zomato",
+      "kind": "food",
+      "status": "pending",
+      "notes": "Not installed at survey time. Needs one Install tap on the Play listing, then `python tools/app_probe.py zomato --probe-only`."
+    }
+  }
+}

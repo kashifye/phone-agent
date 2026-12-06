@@ -1,8 +1,14 @@
 # Local secrets — never commit
 .env
 .env.*
+# ...but the template must be committed, or nobody can copy it to .env
+!.env.example
 *.key
 secrets/
+
+# Python
+__pycache__/
+*.pyc
 
 # Freebuff local metadata
 .freebuff/

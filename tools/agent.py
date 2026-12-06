@@ -17,9 +17,10 @@ usage:
   agent.py --audio /tmp/rec.wav --replies "haan,haan bhej do"
   agent.py --text "..." --replies "haan,haan bhej do" --live-send
 """
-import argparse, json, os, subprocess, sys, time, urllib.request
+import argparse, json, os, subprocess, sys, tempfile, time, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tts  # noqa: E402  (host speech: SAPI on Windows, say on macOS)
 import whatsapp_draft as wa  # noqa: E402
 from voice_probe import asr, key  # noqa: E402
 
@@ -162,12 +163,13 @@ def is_yes(text):
 
 
 def speak(text, quiet=False):
-    print(f"  agent says: {text}")
-    if quiet:
-        return
-    devanagari = any("\u0900" <= c <= "\u097f" for c in text)
-    subprocess.run(["say", "-v", "Lekha" if devanagari else "Samantha", text],
-                   check=False)
+    """Speak a prompt on whatever OS this is; --quiet keeps it on screen only.
+
+    This used to be a bare macOS `say` call, so on Windows every checkpoint was
+    silent: the print() still ran, which made it look like the prompt had been
+    delivered. tts.py owns the platform difference now.
+    """
+    tts.speak(text, quiet)
 
 
 def hear(args, label, replies):
@@ -177,11 +179,9 @@ def hear(args, label, replies):
         print(f"  you ({label}, scripted): {said}")
         return said
     if args.mic:
-        path = "/tmp/agent_reply.wav"
+        path = os.path.join(tempfile.gettempdir(), "agent_reply.wav")
         print(f"  listening {args.mic}s ...")
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "avfoundation",
-                        "-i", ":0", "-t", str(args.mic), "-ar", "16000",
-                        "-ac", "1", path], check=True)
+        tts.record(args.mic, path)
         out = asr(path)
         said = out.get("transcript") or ""
         print(f"  you (mic, {out.get('language_code')}): {said}")
@@ -263,8 +263,9 @@ def main():
     t = time.time()
     try:
         card, send = wa.stage(real, plan["message"])
-    except LookupError as e:
-        speak("Wo chat nahi mila.", args.quiet)
+    except (LookupError, wa.StagingError) as e:
+        # Includes "the chat list never rendered": say so instead of a traceback.
+        speak("Wo chat nahi mila ya khula.", args.quiet)
         sys.exit(str(e))
     mark("staged", t)
     print(f"  draft_ok={card['draft_ok']} send={card['send_node']}")
